@@ -34,9 +34,12 @@ at once.
 7. **Jenkins setup** — run Jenkins locally. Complete; the controller setup
    wizard has been completed.
 8. **CI/CD pipeline** — configure a separate Python agent and implement a
-   declarative checkout-and-test pipeline. In progress.
+   declarative checkout-and-test pipeline. Complete; the first Jenkins build
+   passed all six tests.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
-   Trivy filesystem/image scans.
+   Trivy filesystem/image scans. The filesystem scanners are being integrated;
+   SonarQube and image scanning are deferred for the resource and builder
+   constraints described below.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
 11. **Helm** — package and manage the Kubernetes deployment.
 12. **GitOps** — deploy through Argo CD from version-controlled configuration.
@@ -230,15 +233,40 @@ and all six Pytest tests passed. Docker image building remains deferred: even
 a separate agent with the Docker socket can control the host Docker daemon.
 We will revisit a builder design before adding that capability.
 
-This first pipeline runs checkout and tests only.
+The initial Phase 8 pipeline covered checkout and tests; Phase 9 adds these
+security checks.
+
+## Phase 9: quality and filesystem security scans
+
+The Python agent image installs pinned OWASP Dependency-Check 13.1.0 and
+Trivy 0.77.0 releases, verifying their SHA-256 checksums during the image
+build. Jenkins scans the Python requirements with Dependency-Check and fails
+on CVSS scores of 7.0 or higher. Trivy scans the workspace for vulnerabilities
+and misconfigurations and fails on HIGH or CRITICAL findings. Both scanners
+run so their reports can be reviewed even if one gate fails; reports are
+archived with the Jenkins build. Named Docker volumes retain the vulnerability
+database caches between builds. The first Dependency-Check update may take
+longer because it currently uses the anonymous NVD API rate limit.
+
+SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
+while the official small-scale starting requirement is 4 GB, and the Docker
+VM currently has `vm.max_map_count=262144` instead of the required 524288.
+Raising the VM kernel setting or Docker memory allocation needs a separate
+resource review and approval.
+
+Trivy image scanning remains deferred with Docker image building. The Jenkins
+agent intentionally has no Docker socket; a separate, safer image-builder
+design is needed before adding either capability.
 
 ## Repository status
 
-Phases 1–6 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
+Phases 1–8 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
 migration, health routes, request logging, static frontend, focused Pytest
 coverage, non-root Docker image, resource-limited Compose stack, local
 Terraform network, and Ansible preflight are implemented and validated. All six
 tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
 Jenkins controller is running and its setup wizard is complete. Phase 8
 Python agent is online, the `employee-management-ci` pipeline is configured,
-and its first build passed all six tests.
+and its first build passed all six tests. Phase 9 filesystem scanning is being
+validated in Jenkins; SonarQube and image scanning remain deferred as described
+above.

@@ -32,10 +32,15 @@ services:
       JENKINS_SECRET: ${JENKINS_AGENT_SECRET:-}
       JENKINS_WEB_SOCKET: "true"
       JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+      TRIVY_CACHE_DIR: /home/jenkins/.cache/trivy
+      DEPENDENCY_CHECK_DATA: /home/jenkins/.dependency-check-data
     depends_on:
       jenkins:
         condition: service_started
-    mem_limit: 768m
+    volumes:
+      - trivy_cache:/home/jenkins/.cache/trivy
+      - dependency_check_data:/home/jenkins/.dependency-check-data
+    mem_limit: 1536m
     cpus: 1.0
     cap_drop:
       - ALL
@@ -45,3 +50,7 @@ services:
 volumes:
   jenkins_home:
     name: employee-management-jenkins-home
+  trivy_cache:
+    name: employee-management-trivy-cache
+  dependency_check_data:
+    name: employee-management-dependency-check-data

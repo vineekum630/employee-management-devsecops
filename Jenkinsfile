@@ -6,7 +6,7 @@ pipeline {
     options {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
-        timeout(time: 20, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
         timestamps()
     }
 
@@ -35,11 +35,53 @@ pipeline {
                 sh '.ci-venv/bin/python -m pytest --junitxml=junit.xml'
             }
         }
+
+        stage('OWASP Dependency-Check') {
+            steps {
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                    sh '''
+                        set -eu
+                        mkdir -p reports/dependency-check
+                        JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
+                            dependency-check.sh \
+                                --project employee-management-devsecops \
+                                --scan backend/requirements.txt \
+                                --scan backend/requirements-dev.txt \
+                                --data "$DEPENDENCY_CHECK_DATA" \
+                                --format HTML \
+                                --format JSON \
+                                --failOnCVSS 7.0 \
+                                --out reports/dependency-check
+                    '''
+                }
+            }
+        }
+
+        stage('Trivy filesystem scan') {
+            steps {
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                    sh '''
+                        set -eu
+                        mkdir -p reports
+                        trivy fs \
+                            --cache-dir "$TRIVY_CACHE_DIR" \
+                            --scanners vuln,misconfig \
+                            --severity HIGH,CRITICAL \
+                            --exit-code 1 \
+                            --format json \
+                            --output reports/trivy-fs.json \
+                            --skip-dirs .git \
+                            .
+                    '''
+                }
+            }
+        }
     }
 
     post {
         always {
             junit testResults: 'junit.xml', allowEmptyResults: true
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
         }
         cleanup {
             deleteDir()
