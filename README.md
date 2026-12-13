@@ -241,34 +241,44 @@ security checks.
 
 The Python agent image installs pinned OWASP Dependency-Check 13.1.0 and
 Trivy 0.77.0 releases, verifying their SHA-256 checksums during the image
-build. Jenkins scans the Python requirements with Dependency-Check and fails
-on CVSS scores of 7.0 or higher. Trivy scans the workspace for vulnerabilities
-and misconfigurations and fails on HIGH or CRITICAL findings. Both scanners
-run so their reports can be reviewed even if one gate fails; reports are
-archived with the Jenkins build. Named Docker volumes retain the vulnerability
-database caches between builds. Dependency-Check uses a free NVD API key stored
-in Jenkins as a **Secret text** credential with ID `nvd-api-key`; the key is
+build. Jenkins stages only installed `METADATA` and `PKG-INFO` files for
+Dependency-Check's experimental Python analyzer, rather than scanning Python
+source files. It fails on CVSS scores of 7.0 or higher and rejects an empty
+dependency report. Trivy scans the workspace for vulnerabilities and
+misconfigurations and fails on HIGH or CRITICAL findings. Both scanners run so
+their reports can be reviewed even if one gate fails; reports are archived
+with the Jenkins build. Named Docker volumes retain the vulnerability database
+caches between builds. Dependency-Check uses a free NVD API key stored in
+Jenkins as a **Secret text** credential with ID `nvd-api-key`; the key is
 passed only to the scanner and is never stored in the repository. To obtain a
 key, request one at <https://nvd.nist.gov/developers/request-an-api-key>, then
 add it under **Manage Jenkins → Credentials → System → Global credentials
 (unrestricted) → Add Credentials**. Do not paste the key into chat or commit it.
+
 The first anonymous update was stopped after repeated NVD request retries; the
 first key-backed run (#5) used an invalid credential and failed the NVD update.
-After correcting it, build #6 downloaded the full NVD feed, passed all six
-Pytest tests, and completed Trivy with no HIGH/CRITICAL findings or
-misconfiguration failures. However, the Dependency-Check JSON had an empty
-`dependencies` array: its Python analyzer reads installed package metadata
-files, not `requirements.txt`. The pipeline now scans the CI virtualenv's
-`site-packages` metadata and fails if the report contains no dependencies.
-Build #7 confirmed the analyzer must also be enabled with Dependency-Check's
-`--enableExperimental` option; the corrected configuration is pending Jenkins
-verification.
+After correcting it, build #6 downloaded the NVD feed and passed all six tests,
+but its Dependency-Check report was empty. Build #7 confirmed that the Python
+analyzer also needs `--enableExperimental`. Build #8 then reported 202 package
+records and 13 CVE matches (2 HIGH, 9 MEDIUM, 2 LOW), causing the configured
+HIGH gate to fail. Report evidence showed ecosystem-identification false
+positives: SQLAlchemy's MySQL dialect source was identified as a MySQL package,
+`psycopg-binary` source was identified as version `0.0.0.0`, and a Python
+OpenTelemetry distribution was matched to a Node.js CVE. The latter is
+suppressed only for that exact package/CVE in
+`security/dependency-check-suppressions.xml`; the first two source-based
+matches are avoided by scanning installed package metadata only. The next
+Jenkins run must verify that the narrower input removes those false positives
+and still produces a non-empty package report.
 
-SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
-while the official small-scale starting requirement is 4 GB, and the Docker
-VM currently has `vm.max_map_count=262144` instead of the required 524288.
-Raising the VM kernel setting or Docker memory allocation needs a separate
-resource review and approval.
+Build #8's Trivy report had no findings in the scanned Dockerfile and Terraform
+configuration. It did not report Python package vulnerabilities, so that is
+not evidence that application dependencies are vulnerability-free. SonarQube
+Community Build is deferred: Docker Desktop is limited to 3.82 GiB, while the
+official small-scale starting requirement is 4 GB, and the Docker VM currently
+has `vm.max_map_count=262144` instead of the required 524288. Raising the VM
+kernel setting or Docker memory allocation needs a separate resource review
+and approval.
 
 Trivy image scanning remains deferred with Docker image building. The Jenkins
 agent intentionally has no Docker socket; a separate, safer image-builder

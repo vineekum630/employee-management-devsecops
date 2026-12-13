@@ -46,13 +46,43 @@ pipeline {
                             mkdir -p reports/dependency-check
                             site_packages="$(.ci-venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
                             test -d "$site_packages"
+                            metadata_dir="$WORKSPACE/.ci-dependency-metadata"
+                            mkdir -p "$metadata_dir"
+                            python3 - "$site_packages" "$metadata_dir" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+
+site_packages, metadata_dir = map(Path, sys.argv[1:])
+metadata_files = [
+    path
+    for path in site_packages.rglob("METADATA")
+    if path.parent.name.endswith(".dist-info")
+]
+metadata_files.extend(
+    path
+    for path in site_packages.rglob("PKG-INFO")
+    if path.parent.name.endswith(".egg-info")
+)
+
+if not metadata_files:
+    raise SystemExit("No installed Python package metadata was found.")
+
+for metadata_file in metadata_files:
+    destination = metadata_dir / metadata_file.relative_to(site_packages)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(metadata_file, destination)
+
+print(f"Staged {len(metadata_files)} installed Python package metadata files.")
+PY
                             JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
                                 dependency-check.sh \
                                     --enableExperimental \
                                     --nvdApiKey "$NVD_API_KEY" \
                                     --project employee-management-devsecops \
-                                    --scan "$site_packages" \
+                                    --scan "$metadata_dir" \
                                     --data "$DEPENDENCY_CHECK_DATA" \
+                                    --suppression security/dependency-check-suppressions.xml \
                                     --format HTML \
                                     --format JSON \
                                     --failOnCVSS 7.0 \
