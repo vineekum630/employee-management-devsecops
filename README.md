@@ -188,7 +188,7 @@ results, and cleans the workspace.
 
 Create a permanent inbound node in Jenkins with:
 
-- **Node name:** `python-agent-ci`
+- **Node name:** `python-agent-runner`
 - **Remote root directory:** `/home/jenkins/agent`
 - **Labels:** `python`
 - **Usage:** only build jobs with matching labels
@@ -203,7 +203,7 @@ chmod 600 .env.jenkins-agent
 ```
 
 Edit `.env.jenkins-agent` locally and replace the placeholder with the secret
-shown by Jenkins for `python-agent-ci`. The secret is passed to the agent
+shown by Jenkins for `python-agent-runner`. The secret is passed to the agent
 container as an environment variable, so Docker administrators on this
 machine can inspect it. Do not use this pattern for an untrusted, shared host.
 Then build and start the agent:
