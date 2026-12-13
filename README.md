@@ -150,8 +150,8 @@ database contents.
 Jenkins runs in its official LTS image with Java 21, pinned to a multi-architecture
 image digest. Docker Compose limits it to 1.5 GiB and 1.5 CPUs, stores Jenkins
 configuration in a named volume, and binds the web UI only to localhost. The
-controller does not receive the Docker socket; a restricted build agent will be
-considered when implementing the pipeline.
+controller does not receive the Docker socket. Phase 8 uses a separate Python
+build agent that also has no Docker socket.
 
 Start Jenkins and check that its login page responds:
 
@@ -194,8 +194,9 @@ Create a permanent inbound node in Jenkins with:
 - **Usage:** only build jobs with matching labels
 - **Launch method:** inbound agent / connect agent to controller (WebSocket)
 
-Copy the node secret into a local file; never paste it into chat or commit it.
-The file is ignored by Git and should remain private:
+Copy only the token value after `-secret` from the node launch command into the
+local env file; do not copy the whole command, paste the token into chat, or
+commit it. The file is ignored by Git and should remain private:
 
 ```sh
 cp .env.jenkins-agent.example .env.jenkins-agent
@@ -218,15 +219,18 @@ docker compose --env-file .env.jenkins-agent \
 For the private GitHub repository, add a Jenkins **Username with password**
 credential using a fine-grained GitHub token restricted to this repository
 with **Contents: read-only**. Set its credential ID to `github-readonly`; do
-not put the token in the Jenkinsfile. Create a Pipeline job using **Pipeline
-script from SCM**, select Git, configure the repository URL, credential ID,
-`*/main`, and `Jenkinsfile`. Run it manually initially; keep Jenkins local
-rather than exposing it publicly for webhooks.
+not put the token in the Jenkinsfile. Create a Pipeline job named
+`employee-management-ci` using **Pipeline script from SCM**, select Git,
+configure the repository URL, credential ID, `*/main`, and `Jenkinsfile`.
+The job polls SCM every five minutes. Since Jenkins is bound to localhost, do
+not expose it publicly just to receive GitHub webhooks.
 
-This first pipeline runs checkout and tests only. Building container images
-from Jenkins is deliberately deferred: even a separate agent with the Docker
-socket can control the host Docker daemon. We will revisit a builder design
-before adding that capability.
+The first Jenkins build completed successfully: checkout from `main` worked
+and all six Pytest tests passed. Docker image building remains deferred: even
+a separate agent with the Docker socket can control the host Docker daemon.
+We will revisit a builder design before adding that capability.
+
+This first pipeline runs checkout and tests only.
 
 ## Repository status
 
@@ -236,4 +240,5 @@ coverage, non-root Docker image, resource-limited Compose stack, local
 Terraform network, and Ansible preflight are implemented and validated. All six
 tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
 Jenkins controller is running and its setup wizard is complete. Phase 8
-agent/pipeline setup is in progress.
+Python agent is online, the `employee-management-ci` pipeline is configured,
+and its first build passed all six tests.
