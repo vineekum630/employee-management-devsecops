@@ -38,9 +38,9 @@ at once.
    passed all six tests.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
    Trivy filesystem/image scans. Trivy is integrated; Dependency-Check is being
-   adjusted to scan installed Python package metadata rather than requirements
-   files. SonarQube and image scanning are deferred for the resource and builder
-   constraints described below.
+   configured to use its experimental Python package analyzer on installed
+   package metadata. SonarQube and image scanning are deferred for the resource
+   and builder constraints described below.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
 11. **Helm** — package and manage the Kubernetes deployment.
 12. **GitOps** — deploy through Argo CD from version-controlled configuration.
@@ -259,8 +259,10 @@ Pytest tests, and completed Trivy with no HIGH/CRITICAL findings or
 misconfiguration failures. However, the Dependency-Check JSON had an empty
 `dependencies` array: its Python analyzer reads installed package metadata
 files, not `requirements.txt`. The pipeline now scans the CI virtualenv's
-`site-packages` metadata and fails if the report contains no dependencies; this
-input correction is pending Jenkins verification.
+`site-packages` metadata and fails if the report contains no dependencies.
+Build #7 confirmed the analyzer must also be enabled with Dependency-Check's
+`--enableExperimental` option; the corrected configuration is pending Jenkins
+verification.
 
 SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
 while the official small-scale starting requirement is 4 GB, and the Docker

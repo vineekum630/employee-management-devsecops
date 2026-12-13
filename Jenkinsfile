@@ -48,6 +48,7 @@ pipeline {
                             test -d "$site_packages"
                             JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
                                 dependency-check.sh \
+                                    --enableExperimental \
                                     --nvdApiKey "$NVD_API_KEY" \
                                     --project employee-management-devsecops \
                                     --scan "$site_packages" \
