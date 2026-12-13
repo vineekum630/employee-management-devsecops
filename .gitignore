@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.tfvars
+!*.tfvars.example
+ansible/vault-password
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Ansible
+*.retry
+
+# Generated logs and local runtime data
+*.log
+postgres-data/
+reports/tmp/
+
+# macOS and editor files
+.DS_Store
+.AppleDouble
+._*
+.idea/
