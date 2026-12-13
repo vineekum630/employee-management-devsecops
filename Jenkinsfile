@@ -38,28 +38,32 @@ pipeline {
 
         stage('OWASP Dependency-Check') {
             steps {
-                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-                    sh '''
-                        set -eu
-                        mkdir -p reports/dependency-check
-                        JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
-                            dependency-check.sh \
-                                --project employee-management-devsecops \
-                                --scan backend/requirements.txt \
-                                --scan backend/requirements-dev.txt \
-                                --data "$DEPENDENCY_CHECK_DATA" \
-                                --format HTML \
-                                --format JSON \
-                                --failOnCVSS 7.0 \
-                                --out reports/dependency-check
-                    '''
+                withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+                    catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                        sh '''
+                            set +x
+                            set -eu
+                            mkdir -p reports/dependency-check
+                            JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
+                                dependency-check.sh \
+                                    --nvdApiKey "$NVD_API_KEY" \
+                                    --project employee-management-devsecops \
+                                    --scan backend/requirements.txt \
+                                    --scan backend/requirements-dev.txt \
+                                    --data "$DEPENDENCY_CHECK_DATA" \
+                                    --format HTML \
+                                    --format JSON \
+                                    --failOnCVSS 7.0 \
+                                    --out reports/dependency-check
+                        '''
+                    }
                 }
             }
         }
 
         stage('Trivy filesystem scan') {
             steps {
-                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
                     sh '''
                         set -eu
                         mkdir -p reports

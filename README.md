@@ -37,9 +37,9 @@ at once.
    declarative checkout-and-test pipeline. Complete; the first Jenkins build
    passed all six tests.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
-   Trivy filesystem/image scans. The filesystem scanners are being integrated;
-   SonarQube and image scanning are deferred for the resource and builder
-   constraints described below.
+   Trivy filesystem/image scans. The filesystem scanner pipeline is implemented;
+   its first key-backed run is pending verification. SonarQube and image
+   scanning are deferred for the resource and builder constraints described below.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
 11. **Helm** — package and manage the Kubernetes deployment.
 12. **GitOps** — deploy through Argo CD from version-controlled configuration.
@@ -245,8 +245,14 @@ on CVSS scores of 7.0 or higher. Trivy scans the workspace for vulnerabilities
 and misconfigurations and fails on HIGH or CRITICAL findings. Both scanners
 run so their reports can be reviewed even if one gate fails; reports are
 archived with the Jenkins build. Named Docker volumes retain the vulnerability
-database caches between builds. The first Dependency-Check update may take
-longer because it currently uses the anonymous NVD API rate limit.
+database caches between builds. Dependency-Check uses a free NVD API key stored
+in Jenkins as a **Secret text** credential with ID `nvd-api-key`; the key is
+passed only to the scanner and is never stored in the repository. To obtain a
+key, request one at <https://nvd.nist.gov/developers/request-an-api-key>, then
+add it under **Manage Jenkins → Credentials → System → Global credentials
+(unrestricted) → Add Credentials**. Do not paste the key into chat or commit it.
+The first anonymous update was stopped after repeated NVD request retries; the
+first key-backed scan result is pending verification.
 
 SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
 while the official small-scale starting requirement is 4 GB, and the Docker
