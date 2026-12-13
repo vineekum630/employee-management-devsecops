@@ -44,17 +44,22 @@ pipeline {
                             set +x
                             set -eu
                             mkdir -p reports/dependency-check
+                            site_packages="$(.ci-venv/bin/python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+                            test -d "$site_packages"
                             JAVA_TOOL_OPTIONS="-Xmx1g -XX:ActiveProcessorCount=1" \
                                 dependency-check.sh \
                                     --nvdApiKey "$NVD_API_KEY" \
                                     --project employee-management-devsecops \
-                                    --scan backend/requirements.txt \
-                                    --scan backend/requirements-dev.txt \
+                                    --scan "$site_packages" \
                                     --data "$DEPENDENCY_CHECK_DATA" \
                                     --format HTML \
                                     --format JSON \
                                     --failOnCVSS 7.0 \
                                     --out reports/dependency-check
+                            python3 -c 'import json; from pathlib import Path; \
+                                dependencies = json.loads(Path("reports/dependency-check/dependency-check-report.json").read_text()).get("dependencies", []); \
+                                assert dependencies, "Dependency-Check found no installed Python package metadata."; \
+                                print(f"Dependency-Check analyzed {len(dependencies)} installed package records.")'
                         '''
                     }
                 }

@@ -37,10 +37,10 @@ at once.
    declarative checkout-and-test pipeline. Complete; the first Jenkins build
    passed all six tests.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
-   Trivy filesystem/image scans. The filesystem scanner pipeline is implemented;
-   the first run passed tests and Trivy, but Dependency-Check needs a valid,
-   activated NVD API key. SonarQube and image scanning are deferred for the
-   resource and builder constraints described below.
+   Trivy filesystem/image scans. Trivy is integrated; Dependency-Check is being
+   adjusted to scan installed Python package metadata rather than requirements
+   files. SonarQube and image scanning are deferred for the resource and builder
+   constraints described below.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
 11. **Helm** — package and manage the Kubernetes deployment.
 12. **GitOps** — deploy through Argo CD from version-controlled configuration.
@@ -253,11 +253,14 @@ key, request one at <https://nvd.nist.gov/developers/request-an-api-key>, then
 add it under **Manage Jenkins → Credentials → System → Global credentials
 (unrestricted) → Add Credentials**. Do not paste the key into chat or commit it.
 The first anonymous update was stopped after repeated NVD request retries; the
-first key-backed run (#5) passed all six Pytest tests and completed Trivy with
-no HIGH/CRITICAL vulnerability findings or misconfiguration failures in its
-report. Dependency-Check could not update NVD because the saved credential was
-rejected as invalid, so the build correctly failed; verify the NVD activation
-link and update the Jenkins credential with the activated key before rerunning.
+first key-backed run (#5) used an invalid credential and failed the NVD update.
+After correcting it, build #6 downloaded the full NVD feed, passed all six
+Pytest tests, and completed Trivy with no HIGH/CRITICAL findings or
+misconfiguration failures. However, the Dependency-Check JSON had an empty
+`dependencies` array: its Python analyzer reads installed package metadata
+files, not `requirements.txt`. The pipeline now scans the CI virtualenv's
+`site-packages` metadata and fails if the report contains no dependencies; this
+input correction is pending Jenkins verification.
 
 SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
 while the official small-scale starting requirement is 4 GB, and the Docker
