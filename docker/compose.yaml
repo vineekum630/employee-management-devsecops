@@ -1,6 +1,8 @@
 services:
   db:
     image: postgres:17-alpine
+    networks:
+      - employee-management
     env_file:
       - ../.env.postgres
     ports:
@@ -22,6 +24,8 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    networks:
+      - employee-management
     command:
       - sh
       - -c
@@ -50,3 +54,8 @@ volumes:
   postgres_data:
     external: true
     name: employee-management-postgres-data
+
+networks:
+  employee-management:
+    external: true
+    name: employee-management-local

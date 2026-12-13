@@ -1,12 +1,12 @@
 # Employee Management DevSecOps
 
 A local-first learning project for building an Employee Management application and
-its delivery platform. The application will use FastAPI, PostgreSQL, and a
+its delivery platform. The application uses FastAPI, PostgreSQL, and a
 browser-based HTML/CSS/JavaScript frontend. The delivery path will include
 Jenkins, security scanning, Kind, Argo CD, Prometheus, and Grafana.
 
-No application code has been added yet. Implementation proceeds in validated
-phases; cloud infrastructure and paid services are out of scope.
+Implementation proceeds in validated phases; cloud infrastructure and paid
+services are out of scope.
 
 ## Local environment
 
@@ -21,15 +21,20 @@ at once.
 1. **System prerequisites** — inventory and prepare local tools. Complete;
    local Docker, Python, Git, and VS Code commands were verified.
 2. **VS Code, GitHub, and repository** — establish this local repository and
-   connect it to a private GitHub repository.
+   connect it to a private GitHub repository. Complete.
 3. **Application** — implement the FastAPI employee API, PostgreSQL integration,
-   and static frontend.
-4. **Tests** — add focused Pytest coverage and run it locally.
+   and static frontend. Complete.
+4. **Tests** — add focused Pytest coverage and run it locally. Complete;
+   six tests pass.
 5. **Containers** — create secure Docker images and a Docker Compose setup.
-6. **Local automation** — use Terraform only for suitable local resources and
-   Ansible for repeatable host/project setup.
-7. **Jenkins setup** — run Jenkins locally and configure its agent.
-8. **CI/CD pipeline** — implement and explain a declarative Jenkins pipeline.
+   Complete and smoke-tested.
+6. **Local automation** — Terraform manages one local Docker bridge network;
+   Ansible validates the local toolchain and project setup. Complete; no cloud
+   infrastructure is provisioned.
+7. **Jenkins setup** — run Jenkins locally. Complete; the controller setup
+   wizard has been completed.
+8. **CI/CD pipeline** — configure a separate Python agent and implement a
+   declarative checkout-and-test pipeline. In progress.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
    Trivy filesystem/image scans.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
@@ -60,6 +65,9 @@ cp .env.example .env
 cp .env.postgres.example .env.postgres
 chmod 600 .env .env.postgres
 docker volume create employee-management-postgres-data
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
 python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r backend/requirements-dev.txt
@@ -100,10 +108,132 @@ and CPU limits; host ports bind to localhost. Stop the stack with
 preserves the named database volume; do not add `--volumes` unless you intend
 to erase the local database.
 
+## Phase 6: Terraform and Ansible locally
+
+Terraform creates the `employee-management-local` bridge network in Docker
+Desktop. Compose attaches the API and database to that externally managed
+network; it still manages the application containers, and Terraform does not
+manage the PostgreSQL data volume. This is local Docker resource management,
+not cloud infrastructure provisioning.
+
+The Terraform Docker provider talks to Docker Desktop through its local API
+socket, which grants high-privilege control over local containers and
+resources. Run only the reviewed project configuration. The network has
+`prevent_destroy` enabled to guard against accidental removal.
+
+Ansible's `site.yml` is a repeatable local preflight: it checks Terraform,
+Docker Engine and Compose, verifies that both ignored environment files exist
+with mode `0600` without reading or printing their contents, validates the
+Compose file quietly, confirms the Terraform-managed network exists, and
+creates the ignored `reports/tmp` directory for later scan output.
+
+After creating the local environment files described above, initialize and
+apply Terraform, then run the Ansible preflight:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+terraform -chdir=terraform init
+terraform -chdir=terraform validate
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+~/.venvs/employee-management-ansible/bin/ansible-playbook \
+  -i ansible/inventory.ini ansible/site.yml
+```
+
+`terraform plan` shows the proposed resource changes before applying them.
+Terraform state and provider files stay local and are excluded from Git. The
+database volume remains outside Terraform state so Terraform cannot delete
+database contents.
+
+## Phase 7: Jenkins locally
+
+Jenkins runs in its official LTS image with Java 21, pinned to a multi-architecture
+image digest. Docker Compose limits it to 1.5 GiB and 1.5 CPUs, stores Jenkins
+configuration in a named volume, and binds the web UI only to localhost. The
+controller does not receive the Docker socket; a restricted build agent will be
+considered when implementing the pipeline.
+
+Start Jenkins and check that its login page responds:
+
+```sh
+docker compose -f jenkins/compose.yaml config --quiet
+docker compose -f jenkins/compose.yaml up -d
+curl --fail --silent --show-error --output /dev/null \
+  --write-out 'HTTP %{http_code}\n' http://127.0.0.1:8080/login
+```
+
+For the first setup, retrieve the one-time unlock key directly in your local
+terminal and enter it in the browser at `http://127.0.0.1:8080`. Do not paste it
+into chat or commit it:
+
+```sh
+docker exec employee-management-jenkins \
+  cat /var/jenkins_home/secrets/initialAdminPassword
+```
+
+Choose **Install suggested plugins**, then create your own administrator
+account in the setup wizard. Jenkins stores its configuration and credentials
+in the local `employee-management-jenkins-home` Docker volume. Stopping Jenkins
+with `docker compose -f jenkins/compose.yaml down` preserves that volume; do
+not add `--volumes` unless you intend to erase Jenkins configuration.
+
+## Phase 8: Jenkins agent and test pipeline
+
+The Python build agent uses the official inbound-agent image with Python and
+Git installed. It connects to the Jenkins controller over WebSocket on the
+private Compose network and has no Docker socket or published ports. The
+Declarative [Jenkinsfile](./Jenkinsfile) checks out the configured SCM,
+installs the backend development requirements, runs Pytest, publishes JUnit
+results, and cleans the workspace.
+
+Create a permanent inbound node in Jenkins with:
+
+- **Node name:** `python-agent`
+- **Remote root directory:** `/home/jenkins/agent`
+- **Labels:** `python`
+- **Usage:** only build jobs with matching labels
+- **Launch method:** inbound agent / connect agent to controller (WebSocket)
+
+Copy the node secret into a local file; never paste it into chat or commit it.
+The file is ignored by Git and should remain private:
+
+```sh
+cp .env.jenkins-agent.example .env.jenkins-agent
+chmod 600 .env.jenkins-agent
+```
+
+Edit `.env.jenkins-agent` locally and replace the placeholder with the secret
+shown by Jenkins for `python-agent`. The secret is passed to the agent
+container as an environment variable, so Docker administrators on this
+machine can inspect it. Do not use this pattern for an untrusted, shared host.
+Then build and start the agent:
+
+```sh
+docker compose --env-file .env.jenkins-agent \
+  -f jenkins/compose.yaml --profile agent up --build -d python-agent
+docker compose --env-file .env.jenkins-agent \
+  -f jenkins/compose.yaml --profile agent ps
+```
+
+For the private GitHub repository, add a Jenkins **Username with password**
+credential using a fine-grained GitHub token restricted to this repository
+with **Contents: read-only**. Set its credential ID to `github-readonly`; do
+not put the token in the Jenkinsfile. Create a Pipeline job using **Pipeline
+script from SCM**, select Git, configure the repository URL, credential ID,
+`*/main`, and `Jenkinsfile`. Run it manually initially; keep Jenkins local
+rather than exposing it publicly for webhooks.
+
+This first pipeline runs checkout and tests only. Building container images
+from Jenkins is deliberately deferred: even a separate agent with the Docker
+socket can control the host Docker daemon. We will revisit a builder design
+before adding that capability.
+
 ## Repository status
 
-Phases 3, 4, and 5 are complete. The FastAPI CRUD API, PostgreSQL model and
-Alembic migration, health routes, request logging, static frontend, focused
-Pytest coverage, non-root Docker image, and resource-limited Compose stack are
-implemented. All six tests pass; native PostgreSQL and containerized CRUD
-smoke checks passed. Terraform and Ansible local automation are next.
+Phases 1–6 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
+migration, health routes, request logging, static frontend, focused Pytest
+coverage, non-root Docker image, resource-limited Compose stack, local
+Terraform network, and Ansible preflight are implemented and validated. All six
+tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
+Jenkins controller is running and its setup wizard is complete. Phase 8
+agent/pipeline setup is in progress.

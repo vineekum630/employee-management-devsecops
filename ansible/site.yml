@@ -1,0 +1,92 @@
+---
+- name: Validate the local DevSecOps environment
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    project_root: "{{ playbook_dir }}/.."
+    terraform_binary: "{{ lookup('env', 'HOME') }}/.local/bin/terraform"
+
+  tasks:
+    - name: Verify Terraform is available
+      ansible.builtin.command:
+        argv:
+          - "{{ terraform_binary }}"
+          - version
+          - -json
+      register: terraform_version
+      changed_when: false
+
+    - name: Verify Docker Engine is running
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
+          - --format
+          - "{{ '{{' }}.ServerVersion{{ '}}' }}"
+      register: docker_engine
+      changed_when: false
+
+    - name: Verify Docker Compose is available
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - version
+          - --short
+      register: compose_version
+      changed_when: false
+
+    - name: Inspect the application environment file without reading its contents
+      ansible.builtin.stat:
+        path: "{{ project_root }}/.env"
+      register: app_env_file
+
+    - name: Inspect the database environment file without reading its contents
+      ansible.builtin.stat:
+        path: "{{ project_root }}/.env.postgres"
+      register: database_env_file
+
+    - name: Require private local environment files
+      ansible.builtin.assert:
+        that:
+          - app_env_file.stat.exists
+          - app_env_file.stat.isreg
+          - app_env_file.stat.mode == "0600"
+          - database_env_file.stat.exists
+          - database_env_file.stat.isreg
+          - database_env_file.stat.mode == "0600"
+        fail_msg: >-
+          Create both local environment files from their examples and set
+          permissions with chmod 600 .env .env.postgres. Their contents are
+          never displayed by this playbook.
+
+    - name: Validate the Compose configuration without displaying resolved values
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - --env-file
+          - .env.postgres
+          - -f
+          - docker/compose.yaml
+          - config
+          - --quiet
+        chdir: "{{ project_root }}"
+      changed_when: false
+
+    - name: Verify the Terraform-managed Docker network exists
+      ansible.builtin.command:
+        argv:
+          - docker
+          - network
+          - inspect
+          - employee-management-local
+      changed_when: false
+
+    - name: Prepare the ignored directory for temporary security scan reports
+      ansible.builtin.file:
+        path: "{{ project_root }}/reports/tmp"
+        state: directory
+        mode: "0750"

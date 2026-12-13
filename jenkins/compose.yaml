@@ -1,0 +1,47 @@
+services:
+  jenkins:
+    image: jenkins/jenkins:2.580.3-lts-jdk21@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5
+    container_name: employee-management-jenkins
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx768m -Djava.awt.headless=true"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    mem_limit: 1536m
+    cpus: 1.5
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  python-agent:
+    profiles:
+      - agent
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    image: employee-management-python-agent:local
+    container_name: employee-management-python-agent
+    restart: unless-stopped
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: python-agent
+      JENKINS_SECRET: ${JENKINS_AGENT_SECRET:-}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    depends_on:
+      jenkins:
+        condition: service_started
+    mem_limit: 768m
+    cpus: 1.0
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  jenkins_home:
+    name: employee-management-jenkins-home
