@@ -268,17 +268,18 @@ OpenTelemetry distribution was matched to a Node.js CVE. The latter is
 suppressed only for that exact package/CVE in
 `security/dependency-check-suppressions.xml`; the first two source-based
 matches are avoided by scanning installed package metadata only. The next
-Jenkins run must verify that the narrower input removes those false positives
-and still produces a non-empty package report.
+Jenkins run (#9) verified the narrower input: all six tests passed,
+Dependency-Check analyzed 38 package metadata records with no unsuppressed
+findings, and the report retained one explicitly documented suppression.
 
-Build #8's Trivy report had no findings in the scanned Dockerfile and Terraform
-configuration. It did not report Python package vulnerabilities, so that is
-not evidence that application dependencies are vulnerability-free. SonarQube
-Community Build is deferred: Docker Desktop is limited to 3.82 GiB, while the
-official small-scale starting requirement is 4 GB, and the Docker VM currently
-has `vm.max_map_count=262144` instead of the required 524288. Raising the VM
-kernel setting or Docker memory allocation needs a separate resource review
-and approval.
+Build #9's Trivy report had no findings in the scanned Dockerfiles and
+Terraform configuration. It did not report Python package vulnerabilities, so
+that is not evidence that application dependencies are vulnerability-free.
+SonarQube Community Build is deferred: Docker Desktop is limited to 3.82 GiB,
+while the official small-scale starting requirement is 4 GB, and the Docker VM
+currently has `vm.max_map_count=262144` instead of the required 524288. Raising
+the VM kernel setting or Docker memory allocation needs a separate resource
+review and approval.
 
 Trivy image scanning remains deferred with Docker image building. The Jenkins
 agent intentionally has no Docker socket; a separate, safer image-builder
@@ -293,6 +294,6 @@ Terraform network, and Ansible preflight are implemented and validated. All six
 tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
 Jenkins controller is running and its setup wizard is complete. Phase 8
 Python agent is online, the `employee-management-ci` pipeline is configured,
-and its first build passed all six tests. Phase 9 filesystem scanning is being
-validated in Jenkins; SonarQube and image scanning remain deferred as described
-above.
+and its first build passed all six tests. Phase 9 passed Jenkins build #9 with
+the Python metadata scan and Trivy filesystem configuration scan; SonarQube and
+image scanning remain deferred as described above.
