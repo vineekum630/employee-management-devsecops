@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Manage employee records.">
+    <title>Employee Management</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Employee Management</p>
+          <h1>Employees</h1>
+        </div>
+        <p id="health-status" class="health-status" role="status">Checking API…</p>
+      </header>
+
+      <section class="panel" aria-labelledby="form-title">
+        <h2 id="form-title">Add employee</h2>
+        <form id="employee-form">
+          <input id="employee-id" name="id" type="hidden">
+          <div class="form-grid">
+            <label>
+              First name
+              <input name="first_name" type="text" maxlength="100" required>
+            </label>
+            <label>
+              Last name
+              <input name="last_name" type="text" maxlength="100" required>
+            </label>
+            <label>
+              Email
+              <input name="email" type="email" maxlength="254" required>
+            </label>
+            <label>
+              Department
+              <input name="department" type="text" maxlength="100">
+            </label>
+            <label>
+              Job title
+              <input name="job_title" type="text" maxlength="100">
+            </label>
+          </div>
+          <div class="form-actions">
+            <button id="submit-button" type="submit">Add employee</button>
+            <button id="cancel-edit" class="secondary-button" type="button" hidden>
+              Cancel
+            </button>
+          </div>
+        </form>
+        <p id="form-status" class="message" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="list-title">
+        <div class="section-heading">
+          <h2 id="list-title">Employee directory</h2>
+          <button id="refresh-button" class="secondary-button" type="button">
+            Refresh
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Email</th>
+                <th scope="col">Department</th>
+                <th scope="col">Job title</th>
+                <th scope="col"><span class="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="employee-list">
+              <tr><td colspan="5">Loading employees…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

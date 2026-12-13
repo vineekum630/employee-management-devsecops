@@ -49,8 +49,61 @@ at once.
 - Prefer non-root containers, Kubernetes probes, and resource requests/limits.
 - Explain scan findings and remediations; do not silently bypass security gates.
 
+## Run locally
+
+The native API process reads `DATABASE_URL` from a local `.env` file. On first
+setup, copy both example files, use the same locally generated password in
+each, then restrict their permissions. Never commit either populated file.
+
+```sh
+cp .env.example .env
+cp .env.postgres.example .env.postgres
+chmod 600 .env .env.postgres
+docker volume create employee-management-postgres-data
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements-dev.txt
+docker compose --env-file .env.postgres -f docker/compose.yaml up -d db
+cd backend
+alembic upgrade head
+uvicorn app.main:app --reload
+```
+
+Open the repository folder itself in VS Code (`code .`) to use its project
+`.venv` interpreter setting. Run the tests from the repository root with
+`pytest`; they use isolated in-memory SQLite and do not need PostgreSQL running.
+
+```sh
+pytest
+```
+
+The API and frontend are served from `http://127.0.0.1:8000`; interactive API
+documentation is at `/docs`. PostgreSQL must be running before applying the
+migration or using database-backed endpoints. The native API URL should point
+to `localhost`; the Compose API uses the `db` service hostname.
+
+## Run with Docker Compose
+
+For a clean checkout, copy `.env.postgres.example` to `.env.postgres`, replace
+the placeholder with a random local password, and restrict the file to your
+user (`chmod 600 .env.postgres`). Create the persistent volume once with
+`docker volume create employee-management-postgres-data`. Then run:
+
+```sh
+docker compose --env-file .env.postgres -f docker/compose.yaml up --build
+```
+
+Compose starts PostgreSQL, waits for its health check, applies Alembic
+migrations, then starts the non-root API container. Both services have memory
+and CPU limits; host ports bind to localhost. Stop the stack with
+`docker compose --env-file .env.postgres -f docker/compose.yaml down`. This
+preserves the named database volume; do not add `--volumes` unless you intend
+to erase the local database.
+
 ## Repository status
 
-Phase 2 is in progress. This repository contains only its initial documentation
-and Git ignore rules; the application and infrastructure files will be added
-only in their respective phases.
+Phases 3, 4, and 5 are complete. The FastAPI CRUD API, PostgreSQL model and
+Alembic migration, health routes, request logging, static frontend, focused
+Pytest coverage, non-root Docker image, and resource-limited Compose stack are
+implemented. All six tests pass; native PostgreSQL and containerized CRUD
+smoke checks passed. Terraform and Ansible local automation are next.
