@@ -355,15 +355,21 @@ Jenkins and its Python agent were restarted after cluster creation. The
 Compose API and database containers remain stopped to avoid the port conflict;
 their database volume is untouched.
 
+The first Jenkins run after deployment (Build #11) caught five HIGH Kubernetes
+misconfigurations: missing read-only root filesystems and explicit security
+contexts. These were fixed in commit `9b7b9ac` by hardening the API and
+PostgreSQL workload security contexts. Jenkins Build #12 passed on that commit:
+all six tests passed, Dependency-Check analyzed 38 installed package records,
+and the Trivy report contained zero vulnerabilities and zero misconfiguration
+failures across the scanned Dockerfiles, Kubernetes manifests, and Terraform.
+
 ## Repository status
 
-Phases 1–8 and 10 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
+Phases 1–10 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
 migration, health routes, request logging, static frontend, focused Pytest
 coverage, non-root Docker image, resource-limited Compose stack, local
-Terraform network, and Ansible preflight are implemented and validated. All six
-tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
-Jenkins controller is running and its setup wizard is complete. Phase 8
-Python agent is online, the `employee-management-ci` pipeline is configured,
-and Phase 9 passed Jenkins build #9 with all six tests, Dependency-Check, and
-Trivy filesystem scanning. SonarQube and Docker image scanning remain deferred
-as described above.
+Terraform network, Ansible preflight, and local Kind deployment are implemented
+and validated. The `employee-management-ci` pipeline passed Build #12 with all
+six tests, Dependency-Check, and Trivy filesystem scanning. SonarQube and Docker
+image scanning remain deferred as described above. Next is Phase 11: package
+the application deployment with Helm.
