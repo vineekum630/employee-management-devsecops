@@ -37,11 +37,11 @@ at once.
    declarative checkout-and-test pipeline. Complete; the first Jenkins build
    passed all six tests.
 9. **Quality and security** — integrate SonarQube, OWASP Dependency-Check, and
-   Trivy filesystem/image scans. Trivy is integrated; Dependency-Check is being
-   configured to use its experimental Python package analyzer on installed
-   package metadata. SonarQube and image scanning are deferred for the resource
-   and builder constraints described below.
+   Trivy filesystem/image scans. Dependency-Check and Trivy filesystem checks
+   are verified in Jenkins; SonarQube and image scanning are deferred for the
+   resource and builder constraints described below.
 10. **Kubernetes** — create a local Kind cluster and deploy the application.
+    Complete; the API and PostgreSQL are healthy in the single-node cluster.
 11. **Helm** — package and manage the Kubernetes deployment.
 12. **GitOps** — deploy through Argo CD from version-controlled configuration.
 13. **Observability** — collect metrics with Prometheus and visualize them in
@@ -111,6 +111,18 @@ and CPU limits; host ports bind to localhost. Stop the stack with
 `docker compose --env-file .env.postgres -f docker/compose.yaml down`. This
 preserves the named database volume; do not add `--volumes` unless you intend
 to erase the local database.
+
+The Kind deployment also uses localhost port 8000. Do not run the Compose API
+and Kind API at the same time. To switch temporarily to Compose, scale the Kind
+API to zero first; restore it after stopping Compose:
+
+```sh
+kubectl scale deployment/employee-management-api \
+  --namespace employee-management --replicas=0
+# Start or stop the Compose stack using the commands above.
+kubectl scale deployment/employee-management-api \
+  --namespace employee-management --replicas=1
+```
 
 ## Phase 6: Terraform and Ansible locally
 
@@ -285,15 +297,73 @@ Trivy image scanning remains deferred with Docker image building. The Jenkins
 agent intentionally has no Docker socket; a separate, safer image-builder
 design is needed before adding either capability.
 
+## Phase 10: local Kind Kubernetes deployment
+
+Kind v0.33.0 and kubectl v1.37.4 are installed under `~/.local/bin` from their
+official releases and verified against published SHA-256 checksums. Add that
+directory to the shell path before using them:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+The `employee-management` cluster has one control-plane node running
+Kubernetes v1.37.0. `kubernetes/kind-config.yaml` maps host
+`127.0.0.1:8000` to NodePort 30080, keeping the application reachable only from
+this computer. The manifests create an `employee-management` namespace, a
+PostgreSQL Deployment with a 1 GiB persistent volume, and the API Deployment.
+The API runs as UID 100, has CPU/memory requests and limits, applies Alembic
+migrations at startup, and uses `/health` and `/health/live` for readiness and
+liveness checks. PostgreSQL is exposed only inside the cluster.
+
+Build and load the local images, then create the namespace, Secrets, and
+workloads:
+
+```sh
+docker compose --env-file .env.postgres -f docker/compose.yaml build app
+docker compose --env-file .env.postgres -f docker/compose.yaml pull db
+kind create cluster --name employee-management \
+  --config kubernetes/kind-config.yaml
+./kubernetes/load-images.sh
+kubectl apply -f kubernetes/namespace.yaml
+./kubernetes/create-secrets.sh
+kubectl apply -f kubernetes/postgres.yaml
+kubectl rollout status deployment/postgres \
+  --namespace employee-management
+kubectl apply -f kubernetes/app.yaml
+kubectl rollout status deployment/employee-management-api \
+  --namespace employee-management
+```
+
+`load-images.sh` imports the app image and saves the PostgreSQL image for the
+host architecture before loading it. This avoids the multi-platform archive
+import error encountered with Docker Engine 29. `create-secrets.sh` reads the
+ignored, mode-600 `.env.postgres` file and creates separate PostgreSQL and API
+Secrets; the API connection URL is percent-encoded in a private temporary file
+that the script removes. Secret values are never printed or committed.
+Kubernetes Secrets are base64-encoded in the local cluster and are not
+encrypted at rest by default, so this setup is for the local learning
+environment only.
+
+The Kubernetes PostgreSQL instance uses its own PVC and starts empty; the
+stopped Compose database volume is preserved but is not copied into Kind. The
+API is available at `http://127.0.0.1:8000`, its docs at `/docs`, and its
+database-backed readiness check at `/health`. Validation passed: both
+Deployments reached Ready, the PVC bound, `/health` returned `ready`,
+`/health/live` returned `alive`, and `GET /api/v1/employees` returned `[]`.
+Jenkins and its Python agent were restarted after cluster creation. The
+Compose API and database containers remain stopped to avoid the port conflict;
+their database volume is untouched.
+
 ## Repository status
 
-Phases 1–8 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
+Phases 1–8 and 10 are complete. The FastAPI CRUD API, PostgreSQL model and Alembic
 migration, health routes, request logging, static frontend, focused Pytest
 coverage, non-root Docker image, resource-limited Compose stack, local
 Terraform network, and Ansible preflight are implemented and validated. All six
 tests pass; the live Docker Compose health and CRUD smoke checks passed. Phase 7
 Jenkins controller is running and its setup wizard is complete. Phase 8
 Python agent is online, the `employee-management-ci` pipeline is configured,
-and its first build passed all six tests. Phase 9 passed Jenkins build #9 with
-the Python metadata scan and Trivy filesystem configuration scan; SonarQube and
-image scanning remain deferred as described above.
+and Phase 9 passed Jenkins build #9 with all six tests, Dependency-Check, and
+Trivy filesystem scanning. SonarQube and Docker image scanning remain deferred
+as described above.
